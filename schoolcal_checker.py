@@ -7,7 +7,7 @@
   3. 2학기 수업일수   : 계산값 vs 기재값
   4. 재량휴업일       : 주말/공휴일, 학기 범위, 중복, 기재 개수, 수능일 포함 여부
   5. 중3 2학기 기말   : 11월 첫 주 이내 종료 (중학교만)
-  6. 학년 간 기말고사 : 고-3학년이 1~2학년보다 앞서면, 중-3학년이 뒤에 하면 검토 의견 (신규)
+  6. 학년 간 기말고사 : 중·고 공통, 3학년이 1~2학년보다 뒤에 진행하면 검토 안내 (신규)
   7. 고사 기간        : 시작/종료 순서, 학기 범위, 주말·공휴일, 일수 (신규)
   8. 주요 일자        : 학년도 범위, 주말·공휴일, 개학-방학-종업 순서, 겨울방학 규칙 (신규)
   9. 연간 수업일수    : 190일 이상(190 미만/200 이상은 비고 사유 필요) (신규)
@@ -514,11 +514,10 @@ def check_middle3_final(c, g3, settings, school_level_is_middle):
         c.ok(t, f"기한 내 종료 ({fmt(end)}) / 기한 {fmt(dl)}")
 
 
-def check_final_exam_order(c, g12, g3, holidays, settings, kind):
-    """2학기 기말고사 학년 간 순서 검토 의견.
-    kind: 'high'(고) / 'middle'(중) / ''(미상)
-      - 고등학교: 3학년이 1~2학년보다 먼저 진행하면 검토 의견
-      - 중학교  : 3학년이 1~2학년보다 나중에 진행하면 검토 의견
+def check_final_exam_order(c, g12, g3, holidays, settings, kind=""):
+    """2학기 기말고사 학년 간 순서 검토 의견 (중·고등학교 공통).
+    통상 3학년이 1~2학년보다 먼저 진행하므로, 3학년이 1~2학년보다 '뒤에' 진행하면 검토하도록 안내한다.
+    kind(학교급)는 호환을 위해 받지만 규칙에는 쓰지 않는다.
     """
     t = "점검6 2학기 기말고사 3학년 vs 1~2학년"
     s12, e12, _ = g12.exams["t2f"]
@@ -530,23 +529,13 @@ def check_final_exam_order(c, g12, g3, holidays, settings, kind):
         return
     gap = int(np.busday_count(s3, s12, holidays=list(holidays)))  # 3학년이 빠르면 양수
     period = f"3학년 {fmt(s3)}~{fmt(e3)} / 1~2학년 {fmt(s12)}~{fmt(e12)}"
-    lvl = settings.final_order_level
-    cell = g3.rv.cell("t2f_s")
-    if kind == "high":
-        if s3 < s12:
-            c.add(lvl, t, f"[검토 의견] 고등학교인데 3학년 2학기 기말고사({fmt(s3)})가 1~2학년({fmt(s12)})보다 "
-                          f"평일 기준 {gap}일 앞서 진행됩니다. 앞서 진행하는 사유와 학사 운영 영향(3학년 이후 일정, "
-                          f"1~2학년 수업일수 등)을 검토하세요. ({period})", cell)
-        else:
-            c.ok(t, f"고등학교: 3학년 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 앞서지 않음 ({period})")
-    elif kind == "middle":
-        if s3 > s12:
-            c.add(lvl, t, f"[검토 의견] 중학교인데 3학년 2학기 기말고사({fmt(s3)})가 1~2학년({fmt(s12)})보다 "
-                          f"평일 기준 {-gap}일 뒤에 진행됩니다. 뒤에 진행하는 사유를 검토하세요. ({period})", cell)
-        else:
-            c.ok(t, f"중학교: 3학년 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 뒤에 진행되지 않음 ({period})")
+    if s3 > s12:
+        c.add(settings.final_order_level, t,
+              f"[검토 필요] 3학년 2학기 기말고사({fmt(s3)})가 1~2학년({fmt(s12)})보다 평일 기준 {-gap}일 "
+              f"뒤에 진행됩니다. 통상 3학년이 먼저 진행하므로 3학년 후속 일정(졸업·진학 업무 등)과 "
+              f"입력 오류(학년 행 바뀜 등) 여부를 검토하세요. ({period})", g3.rv.cell("t2f_s"))
     else:
-        c.info(t, f"학교급을 알 수 없어 순서 검토를 생략했습니다. ({period})")
+        c.ok(t, f"3학년 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 뒤에 진행되지 않음 ({period})")
 
 
 EXAM_LABEL = {"t1m": "1학기 중간고사", "t1f": "1학기 기말고사", "t2m": "2학기 중간고사", "t2f": "2학기 기말고사"}

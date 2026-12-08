@@ -136,30 +136,22 @@ def levels6(r):
     return [f.level for f in msgs(r, "점검6") if f.level != sc.INFO]
 
 
-def test_high_grade3_earlier_gets_review_opinion():
-    r = school(*EARLY3, **HIGH)
+@pytest.mark.parametrize("kw", [HIGH, {}])   # 고등학교 / 중학교 동일 규칙
+def test_grade3_later_gets_review_notice(kw):
+    r = school(*LATE3, **kw)
     f = msgs(r, "점검6", sc.WARN)
-    assert f and "검토 의견" in f[0].msg and "앞서" in f[0].msg
+    assert f and "검토" in f[0].msg and "뒤에" in f[0].msg
 
 
-def test_high_grade3_later_or_same_is_fine():
-    assert levels6(school(*LATE3, **HIGH)) == [sc.OK]
+@pytest.mark.parametrize("kw", [HIGH, {}])
+def test_grade3_earlier_or_same_is_fine(kw):
+    assert levels6(school(*EARLY3, **kw)) == [sc.OK]
     same = ((D(2026, 12, 17), D(2026, 12, 21)),) * 2
-    assert levels6(school(*same, **HIGH)) == [sc.OK]
-
-
-def test_middle_grade3_later_gets_review_opinion():
-    r = school(*LATE3)
-    f = msgs(r, "점검6", sc.WARN)
-    assert f and "검토 의견" in f[0].msg and "뒤에" in f[0].msg
-
-
-def test_middle_grade3_earlier_is_fine():
-    assert levels6(school(*EARLY3)) == [sc.OK]
+    assert levels6(school(*same, **kw)) == [sc.OK]
 
 
 def test_review_level_configurable():
-    r = school(*EARLY3, st=settings(final_order_level=sc.ERROR), **HIGH)
+    r = school(*LATE3, st=settings(final_order_level=sc.ERROR), **HIGH)
     assert msgs(r, "점검6", sc.ERROR)
 
 
