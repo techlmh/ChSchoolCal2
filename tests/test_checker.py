@@ -126,40 +126,25 @@ def test_parse_date(v, exp, bad):
     assert sc.parse_date(v, 2026) == (exp, bad)
 
 
-# ---------------------------------------------------------------- 3학년 vs 1~2학년 기말고사 (고/중 규칙이 반대)
-EARLY3 = ((D(2026, 12, 17), D(2026, 12, 21)), (D(2026, 12, 3), D(2026, 12, 7)))   # 3학년이 앞
-LATE3 = ((D(2026, 12, 8), D(2026, 12, 10)), (D(2026, 12, 15), D(2026, 12, 17)))   # 3학년이 뒤
-HIGH = dict(template="template_high.xlsx", level="고", name="테스트고등학교")
+# ---------------------------------------------------------------- 3학년 vs 1~2학년 기말고사 (신규)
+def test_final_order_ok():
+    r = school((D(2026, 12, 17), D(2026, 12, 21)), (D(2026, 12, 3), D(2026, 12, 7)))
+    f = msgs(r, "점검6")
+    assert [x.level for x in f if x.level != sc.INFO] == [sc.OK]
 
 
-def levels6(r):
-    return [f.level for f in msgs(r, "점검6") if f.level != sc.INFO]
-
-
-def test_high_grade3_earlier_gets_review_opinion():
-    r = school(*EARLY3, **HIGH)
+def test_final_order_same_start_warns():
+    r = school((D(2026, 12, 17), D(2026, 12, 21)), (D(2026, 12, 17), D(2026, 12, 21)))
     f = msgs(r, "점검6", sc.WARN)
-    assert f and "검토 의견" in f[0].msg and "앞서" in f[0].msg
+    assert f and "같습니다" in f[0].msg
 
 
-def test_high_grade3_later_or_same_is_fine():
-    assert levels6(school(*LATE3, **HIGH)) == [sc.OK]
-    same = ((D(2026, 12, 17), D(2026, 12, 21)),) * 2
-    assert levels6(school(*same, **HIGH)) == [sc.OK]
-
-
-def test_middle_grade3_later_gets_review_opinion():
-    r = school(*LATE3)
-    f = msgs(r, "점검6", sc.WARN)
-    assert f and "검토 의견" in f[0].msg and "뒤에" in f[0].msg
-
-
-def test_middle_grade3_earlier_is_fine():
-    assert levels6(school(*EARLY3)) == [sc.OK]
-
-
-def test_review_level_configurable():
-    r = school(*EARLY3, st=settings(final_order_level=sc.ERROR), **HIGH)
+def test_final_order_grade3_later_warns_and_configurable():
+    args = ((D(2026, 12, 8), D(2026, 12, 10)), (D(2026, 12, 15), D(2026, 12, 17)))
+    r = school(*args)
+    assert [f.level for f in msgs(r, "점검6") if f.level != sc.INFO] == [sc.WARN, sc.WARN]  # 시작+종료
+    assert "늦습니다" in msgs(r, "점검6", sc.WARN)[0].msg
+    r = school(*args, st=settings(final_order_level=sc.ERROR))
     assert msgs(r, "점검6", sc.ERROR)
 
 

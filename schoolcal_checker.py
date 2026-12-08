@@ -7,7 +7,7 @@
   3. 2학기 수업일수   : 계산값 vs 기재값
   4. 재량휴업일       : 주말/공휴일, 학기 범위, 중복, 기재 개수, 수능일 포함 여부
   5. 중3 2학기 기말   : 11월 첫 주 이내 종료 (중학교만)
-  6. 학년 간 기말고사 : 고-3학년이 1~2학년보다 앞서면, 중-3학년이 뒤에 하면 검토 의견 (신규)
+  6. 학년 간 기말고사 : 3학년 2학기 기말고사가 1~2학년보다 먼저 시작하는지  (신규)
   7. 고사 기간        : 시작/종료 순서, 학기 범위, 주말·공휴일, 일수 (신규)
   8. 주요 일자        : 학년도 범위, 주말·공휴일, 개학-방학-종업 순서, 겨울방학 규칙 (신규)
   9. 연간 수업일수    : 190일 이상(190 미만/200 이상은 비고 사유 필요) (신규)
@@ -47,7 +47,7 @@ class Settings:
     school_year: int
     min_class_days: int = 190          # 연간 최소 수업일수
     max_class_days: int = 200          # 이 이상이면 비고 사유 필요
-    final_order_level: str = WARN      # 기말고사 학년 간 순서 검토 의견의 심각도 (WARN/ERROR)
+    final_order_level: str = WARN      # 3학년 기말이 1~2학년보다 같거나 늦을 때 심각도 (WARN/ERROR)
     csat_date: date | None = None      # 수능일 (2학기 재량휴업일에 반드시 포함). None이면 점검 생략
     nov_deadline_check: bool = True    # 중3 2학기 기말 11월 첫 주 점검
 
@@ -514,39 +514,35 @@ def check_middle3_final(c, g3, settings, school_level_is_middle):
         c.ok(t, f"기한 내 종료 ({fmt(end)}) / 기한 {fmt(dl)}")
 
 
-def check_final_exam_order(c, g12, g3, holidays, settings, kind):
-    """2학기 기말고사 학년 간 순서 검토 의견.
-    kind: 'high'(고) / 'middle'(중) / ''(미상)
-      - 고등학교: 3학년이 1~2학년보다 먼저 진행하면 검토 의견
-      - 중학교  : 3학년이 1~2학년보다 나중에 진행하면 검토 의견
-    """
+def check_final_exam_order(c, g12, g3, holidays, settings):
+    """[신규] 3학년 2학기 기말고사는 통상 1~2학년보다 먼저 시작한다."""
     t = "점검6 2학기 기말고사 3학년 vs 1~2학년"
     s12, e12, _ = g12.exams["t2f"]
     s3, e3, _ = g3.exams["t2f"]
     if not s12 or not s3:
-        missing = [n for n, v in (("1~2학년", s12), ("3학년", s3)) if not v]
+        missing = []
+        if not s12:
+            missing.append("1~2학년")
+        if not s3:
+            missing.append("3학년")
         c.warn(t, f"2학기 기말고사 시작일 누락({', '.join(missing)}) - 학년 간 비교 불가",
                (g12 if not s12 else g3).rv.cell("t2f_s"))
         return
-    gap = int(np.busday_count(s3, s12, holidays=list(holidays)))  # 3학년이 빠르면 양수
-    period = f"3학년 {fmt(s3)}~{fmt(e3)} / 1~2학년 {fmt(s12)}~{fmt(e12)}"
+    hol = list(holidays)
+    gap = int(np.busday_count(s3, s12, holidays=hol))  # 3학년이 빠르면 양수
     lvl = settings.final_order_level
-    cell = g3.rv.cell("t2f_s")
-    if kind == "high":
-        if s3 < s12:
-            c.add(lvl, t, f"[검토 의견] 고등학교인데 3학년 2학기 기말고사({fmt(s3)})가 1~2학년({fmt(s12)})보다 "
-                          f"평일 기준 {gap}일 앞서 진행됩니다. 앞서 진행하는 사유와 학사 운영 영향(3학년 이후 일정, "
-                          f"1~2학년 수업일수 등)을 검토하세요. ({period})", cell)
-        else:
-            c.ok(t, f"고등학교: 3학년 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 앞서지 않음 ({period})")
-    elif kind == "middle":
-        if s3 > s12:
-            c.add(lvl, t, f"[검토 의견] 중학교인데 3학년 2학기 기말고사({fmt(s3)})가 1~2학년({fmt(s12)})보다 "
-                          f"평일 기준 {-gap}일 뒤에 진행됩니다. 뒤에 진행하는 사유를 검토하세요. ({period})", cell)
-        else:
-            c.ok(t, f"중학교: 3학년 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 뒤에 진행되지 않음 ({period})")
+    if s3 < s12:
+        c.ok(t, f"3학년 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 평일 기준 {gap}일 빠름")
+    elif s3 == s12:
+        c.add(lvl, t, f"3학년과 1~2학년의 2학기 기말고사 시작일이 같습니다({fmt(s3)}). "
+                      "통상 3학년이 먼저 시작하므로 3학년 일정 반영 여부를 확인하세요.", g3.rv.cell("t2f_s"))
     else:
-        c.info(t, f"학교급을 알 수 없어 순서 검토를 생략했습니다. ({period})")
+        c.add(lvl, t, f"3학년 2학기 기말고사 시작({fmt(s3)})이 1~2학년({fmt(s12)})보다 평일 기준 {-gap}일 늦습니다. "
+                      "통상 3학년이 먼저 시작하므로 입력 오류(행 바뀜 등) 여부를 확인하세요.", g3.rv.cell("t2f_s"))
+    if e3 and e12 and e3 > e12:
+        c.add(lvl, t, f"3학년 기말고사 종료({fmt(e3)})가 1~2학년 종료({fmt(e12)})보다 늦습니다.", g3.rv.cell("t2f_e"))
+    if e3 and e12 and e3 <= e12 and s3 < s12:
+        c.info(t, f"기간: 3학년 {fmt(s3)}~{fmt(e3)} / 1~2학년 {fmt(s12)}~{fmt(e12)}")
 
 
 EXAM_LABEL = {"t1m": "1학기 중간고사", "t1f": "1학기 기말고사", "t2m": "2학기 중간고사", "t2f": "2학기 기말고사"}
@@ -770,9 +766,7 @@ def _check_school(grp, key, base, cm, df, holidays, settings, title_level) -> Sc
         if v.has("school_level"):
             level_raw = str(v.raw("school_level"))
             break
-    lv = level_raw.strip()
-    is_middle = lv.startswith("중") or (not lv and title_level == "중학교")
-    kind = "middle" if is_middle else ("high" if lv.startswith("고") or (not lv and title_level == "고등학교") else "")
+    is_middle = level_raw.strip().startswith("중") or (not level_raw and title_level == "중학교")
 
     # 학교명 표기
     if grp.get("name") and not grp["name"].endswith(("학교", "분교")):
@@ -810,7 +804,7 @@ def _check_school(grp, key, base, cm, df, holidays, settings, title_level) -> Sc
     if not absent3:
         check_middle3_final(c, g3, settings, is_middle)
     if not absent12 and not absent3:
-        check_final_exam_order(c, g12, g3, holidays, settings, kind)
+        check_final_exam_order(c, g12, g3, holidays, settings)
     for g in active:
         check_exams(c, g, holidays)
     for g in active:
